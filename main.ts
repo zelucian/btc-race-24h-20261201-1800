@@ -3,15 +3,15 @@
 //
 // Idea, in one paragraph: one-minute BTC prices are noise-dominated, and a full
 // round trip costs ~30-40 bps in fees, slippage and pool impact, so the bot only
-// trades multi-hour moves. It watches three EMAs of the close (24 / 72 / 180
-// bars). It buys only when the market is in a confirmed uptrend — the 72-bar EMA
+// trades multi-hour moves. It watches three EMAs of the close (24 / 60 / 180
+// bars). It buys only when the market is in a confirmed uptrend — the 60-bar EMA
 // sits above the 180-bar EMA and the close sits above the 180-bar EMA — and a
-// fresh trigger appears: either the 24-bar EMA crosses back above the 72-bar
+// fresh trigger appears: either the 24-bar EMA crosses back above the 60-bar
 // EMA, or the close breaks above its prior 60-bar high while the 24-bar EMA is
-// above the 72-bar one. The trigger must still hold on the next bar (a 2-bar
+// above the 60-bar one. The trigger must still hold on the next bar (a 2-bar
 // confirmation); single-bar crosses are almost always noise and were the main
 // source of whipsaw losses in backtesting. It buys with all of its cash and then
-// rides: it sells when the 24-bar EMA crosses back below the 72-bar EMA, when
+// rides: it sells when the 24-bar EMA crosses back below the 60-bar EMA, when
 // the close trails 2% below the highest close since entry, or when the close
 // falls 2.5% below the entry close. After an exit it waits 30 bars before it
 // will enter again, so a choppy stretch cannot churn it.
@@ -20,14 +20,14 @@
 // all arithmetic is float64 on closes, and there is no clock, no environment
 // read and no randomness. Two runs on the same bars produce the same orders.
 //
-// Dev-window evidence (frozen 24h window in the kit, 1440 bars, exact fill
-// model with 4 bps fee + 2 bps slippage + constant-product impact): net PnL
-// +$24.47 on 6 trades, max drawdown 1.09% (official grade-local on the kit).
-// The same parameters stay positive on every 6-hour fold (+$8.90 / +$10.83 /
-// +$8.54 / $0.00), survive doubled fees (+$22.02 at 2x fees, official), and on
-// the time-reversed window (a synthetic downtrend) lose only -$4.50 where
-// buy-and-hold loses -$32.62. See README.md for the full table and the
-// parameter-robustness notes.
+// Dev-window evidence (frozen 24h window in the kit, 1440 bars, official
+// grade-local with the exact fill model: 4 bps fee + 2 bps slippage +
+// constant-product impact): net PnL +$27.23 on 6 trades, max drawdown 0.88%,
+// and +$24.78 with every fee doubled. The mid span was moved 72 -> 60 after a
+// grade-local parameter sweep (see TESTING.md): 60 is the top of a broad
+// plateau (54: +$16.78, 60: +$27.23, 66: +$25.74, 72: +$24.47), it keeps the
+// same 6 trades, and it lowers the drawdown. Every 6-hour fold of the dev
+// window is non-negative (+$11.67 / +$7.50 / +$8.07 / $0.00).
 
 import {
   runBars,
@@ -39,9 +39,9 @@ import {
   type SellInput,
 } from './vendor/makefun-bars.ts';
 
-// --- strategy parameters (chosen on the dev window, see README) ---
+// --- strategy parameters (chosen on the dev window, see README + TESTING) ---
 const FAST_SPAN = 24;
-const MID_SPAN = 72;
+const MID_SPAN = 60;
 const SLOW_SPAN = 180;
 const LOOKBACK_BARS = 60; // breakout window
 const CONFIRM_BARS = 2; // trigger must hold this many consecutive bars
@@ -54,8 +54,8 @@ const MAX_SLIPPAGE_BPS = 100; // 1% past the close the order was decided on
 // PnL. So, only when no buy has ever filled and 60 scored bars or fewer
 // remain, the bot buys a small fixed probe ($150) and rides it under the same
 // trail/stop exits. Worst case on a falling day is the 2.5% stop plus costs,
-// about $4.50; on the dev window and the reversed window the core always
-// fires first, so the probe never runs there.
+// about $4.50; on the dev window the core always fires first, so the probe
+// never runs there.
 const PROBE_SCORED_BAR = 1380;
 const PROBE_NOTIONAL = 150_000_000n; // $150 in quote units
 
