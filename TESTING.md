@@ -115,6 +115,46 @@ PnL per 6-hour fold of the dev window: **+$11.67 / +$7.50 / +$8.07 / $0.00**
 — every fold non-negative, and better spread than the inherited bot's
 folds, whose 4-hour sub-folds included small losses during warm-up.
 
+## Final QA — independent re-grade of the shipped commit
+
+A separate finisher pass re-ran the official grader on the committed entry
+(commit `f439561`) exactly as shipped, and read `main.ts` once more with
+fresh eyes:
+
+```
+cd <kit> && node cli/makefun.mjs grade-local --kit . \
+  --bot ~/workspace/makefun/entries/btc-race-24h-20261201-1800 \
+  --driver process --json
+```
+
+Verified output, matching round 4 to the unit:
+
+| Metric | Round 4 (TESTING.md) | Final QA re-grade |
+|---|---|---|
+| Net PnL | +$27.232482 | **+$27.232482** (27,232,482 units) |
+| Max drawdown | 0.8818% | **0.8818%** (0.008817671) |
+| Trades | 6 | **6** |
+| Rejected orders | 0 | **0** |
+| Fees | $2.433371 | **$2.433371** |
+| Net PnL at 2x fees | +$24.777132 | **+$24.777132** |
+| Exposure / Sharpe | 48.33% / 0.039214 | 48.33% / 0.039213 |
+| Guardrails | compliant | **compliant** (trades_ok, drawdown_ok) |
+| Run validity | two executions matched | **valid** (two executions matched) |
+
+Fresh-eyes code check: no lookahead (the breakout test compares the current
+close only against closes of earlier bars; fills are reconciled from prior
+batches), no state leaking between runs (all state is per-process and keyed
+by symbol; the grader's two executions matched byte for byte), fully
+deterministic (no clock, environment or randomness), and guardrail-compliant
+sizing (buys capped by cash and `weightRoom`, min-notional checked, at most
+one order per bar against the 16-order cap, sells always empty the position
+so the min-notional exemption applies). Missing-bar batches, rejected buys
+and rejected sells are all handled without leaving stale bookkeeping.
+
+Verdict: **everything checks out — no change to the strategy.** The shipped
+configuration (24/60/180, confirm 2, lookback 60, trail 200 bps, stop
+250 bps, cooldown 30, bounded $150 probe) stands as graded.
+
 ## What was not re-run
 
 The earlier author's reversed-window (synthetic downtrend) and synthetic
